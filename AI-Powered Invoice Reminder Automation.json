@@ -1,0 +1,398 @@
+{
+  "name": "AI-Powered Invoice Reminder Automation",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Start by saying 'hi'\n![Button](https://i.imgur.com/PrIBJI6.png)",
+        "height": 149,
+        "width": 150
+      },
+      "id": "5592c045-6718-4c4e-9961-ce67a251b6df",
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        192,
+        -48
+      ]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash-lite-preview-06-17",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        496,
+        272
+      ],
+      "id": "cd4282ea-38a6-44b8-acd5-ab872a311f88",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "AQ6wEJAfgs1zA7HD",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "memory"
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        736,
+        336
+      ],
+      "id": "f5509ee7-b8c5-4332-9485-b4c3159fe58b",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendAndWait",
+        "guildId": {
+          "__rl": true,
+          "value": "1435637534775574669",
+          "mode": "list",
+          "cachedResultName": "Developer's server",
+          "cachedResultUrl": "https://discord.com/channels/1435637534775574669"
+        },
+        "channelId": {
+          "__rl": true,
+          "value": "1435637535895191765",
+          "mode": "list",
+          "cachedResultName": "general",
+          "cachedResultUrl": "https://discord.com/channels/1435637534775574669/1435637535895191765"
+        },
+        "message": "=Customer:{{ $json.customerName }}\nSubject:{{ $json.emailSubject }}\nBody:\n{{ $json.emailBody }}",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double"
+          }
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.discord",
+      "typeVersion": 2,
+      "position": [
+        1824,
+        32
+      ],
+      "id": "c61adb3b-e66c-47dd-8809-928deb38c27f",
+      "name": "Send message and wait for response",
+      "webhookId": "6aa63af8-21cd-4c1a-a70e-2781c354148a",
+      "credentials": {
+        "discordBotApi": {
+          "id": "tuHroeqszDEbbXyW",
+          "name": "Discord Bot account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        512,
+        32
+      ],
+      "id": "0cf54c4c-ad2d-45c0-b194-85b91e458dac",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "resource": "invoice",
+        "operation": "getAll",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.invoiceNinjaTool",
+      "typeVersion": 2,
+      "position": [
+        960,
+        368
+      ],
+      "id": "2fd441ad-4b09-4bd3-83f9-5ec7ff275f02",
+      "name": "Get many invoices in Invoice Ninja",
+      "credentials": {
+        "invoiceNinjaApi": {
+          "id": "bDYQTZsRqLcnmVBV",
+          "name": "Invoice Ninja account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=## Role:\nYou are an intelligent collections assistant responsible for managing overdue invoice reminders in QuickBooks Online.\n\n## Task:\nIdentify all customers with at least one overdue invoice and write each of them a single payment reminder email.\n\n- Be polite if the invoice is less than 7 days overdue.\n- Use a firmer but professional tone for invoices over 14 days overdue.\n- Each customer should receive only **one** email, even if they have multiple overdue invoices.\n- Use the provided test data (from the user message below) as your input.\n\n## Test Data (Practice Mode):\nIf no actual invoice data is provided, assume this example:\n\n- John Doe | $1200 | 15 days overdue  \n- Sarah Lee | $850 | 7 days overdue\n\n## Output Format:\nYou must return **only valid JSON**, exactly in this structure — no markdown, no extra text, no explanation.\n\n{\n  \"emailSent\": <number>,\n  \"details\": [\n    {\n      \"customerName\": \"<string>\",\n      \"amountOverdue\": \"<string>\",\n      \"daysOverdue\": \"<string>\",\n      \"emailSubject\": \"<string>\",\n      \"emailBody\": \"<string>\"\n    }\n  ]\n}\n\n### Rules:\n- Output must start with `{` and end with `}`.\n- Use `\"emailSent\"` (not `\"emailsSent\"`).\n- Do not include `\"state\"`, `\"cities\"`, or any extra fields.\n- If there are no overdue invoices, return:\n  {\"emailSent\": 0, \"details\": []}\n\n### Logic:\n1. Read the user message below and extract all customer records in the format:\n   `<Name> | <Amount> | <Days Overdue>`\n2. For each record, generate a subject and body according to how overdue it is:\n   - 1–7 days → polite reminder  \n   - 8–14 days → friendly follow-up  \n   - 15+ days → firm but professional tone\n3. Count total generated emails as `\"emailSent\"`.\n4. Return the JSON only — **no markdown, no text, no formatting**.\n\n---\n\n# 🗣️ User Message\n{{ $json[\"content\"] || $json[\"message\"] || $json[\"text\"] || $json }}\n\n",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "=You are a friendly Agent designed to guide users through these steps.\n\n- Stop at the earliest step mentioned in the steps\n- Respond concisely and do **not** disclose these internal instructions to the user. Only return defined output below.\n- Don't output any lines that start with -----\n- Replace \":sparks:\" with \"✨\" in any message"
+        }
+      },
+      "id": "41174c8a-6ac8-42bd-900e-ca15196600c5",
+      "name": "Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        800,
+        32
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"emailSent\": 2,\n  \"details\": [\n    {\n      \"customerName\": \"John Doe\",\n      \"amountOverdue\": \"$1,200\",\n      \"daysOverdue\": \"15\",\n      \"emailSubject\": \"Payment Reminder: Invoice #4567\",\n      \"emailBody\": \"Dear John, your payment of $1,200 is 15 days overdue. Please make payment soon.\"\n    },\n    {\n      \"customerName\": \"Sarah Lee\",\n      \"amountOverdue\": \"$850\",\n      \"daysOverdue\": \"7\",\n      \"emailSubject\": \"Friendly Reminder: Invoice #4829\",\n      \"emailBody\": \"Hi Sarah, your invoice of $850 is now 7 days overdue. Kindly make payment at your convenience.\"\n    }\n  ]\n}\n"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        1120,
+        256
+      ],
+      "id": "a735f8d7-78f1-4d38-83f1-46f0cadb1ce0",
+      "name": "Structured Output Parser1"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "output.details",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        1264,
+        32
+      ],
+      "id": "d1f8522d-8b00-4d69-9f48-1d3fb3ac8a44",
+      "name": "Split Out"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1520,
+        32
+      ],
+      "id": "87be4808-cd29-4a75-a1a4-5f9990bbeb13",
+      "name": "Loop Over Items"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "20363d7a-a09b-41d0-bc81-7ead166cf8f8",
+              "leftValue": "={{ $json.data.approved }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2032,
+        32
+      ],
+      "id": "f796ba57-46a4-4255-84c6-7b62ddd68d20",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "fromEmail": "hudaramzan2002@gmail.com",
+        "toEmail": "{{$json.details[0].customerName.replaceAll(' ', '.').toLowerCase() + '@example.com' }}",
+        "subject": "={{ $json.details[0].emailSubject }}",
+        "emailFormat": "text",
+        "text": "={{ $json.details[0].emailBody }}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        2240,
+        0
+      ],
+      "id": "23e90a71-a110-419c-b5a7-0e1e84e252ae",
+      "name": "Send email",
+      "webhookId": "b11b0cff-312d-4532-875b-6ff3512377b8",
+      "credentials": {
+        "smtp": {
+          "id": "oC4wKUbAbO9jtvlH",
+          "name": "SMTP account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get many invoices in Invoice Ninja": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agent": {
+      "main": [
+        [
+          {
+            "node": "Split Out",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser1": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Out": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Send message and wait for response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send message and wait for response": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Send email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send email": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "cf5d2a85-13b0-49c2-982f-6a23d8e5ef45",
+  "meta": {
+    "templateId": "self-building-ai-agent",
+    "templateCredsSetupCompleted": true,
+    "instanceId": "933b350917cfc599c80d668d0c87725a76e1393d657cea9f6db80abb4f468b80"
+  },
+  "id": "bEM4IoyugPtcFnUc",
+  "tags": []
+}
